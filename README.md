@@ -6,6 +6,10 @@ firmware, hides the leftover cloud button, and checks the result.
 **Based on a removal done by hand on one device: GL-E5800 (Mudi 7), firmware 4.10.4.**
 The script automates those same steps. Package names may differ on other models. Run `check` first and look at what it finds.
 
+**GL-MT3000 (Beryl AX), firmware 4.11.4:** removal and upgrade survival were
+checked against the official firmware in an emulator, not on a physical router.
+Upgrade survival has not been tested on the E5800.
+
 ## Before you start
 
 - You lose GoodCloud remote management and AstroWarp. If you use them, don't run this.
@@ -13,38 +17,35 @@ The script automates those same steps. Package names may differ on other models.
 - This is **not** malware removal. If you think your router was compromised,
   follow GL.iNet's security advisory instead.
 
-## Step by step
+## One-line install
 
-1. Connect to the router's Wi-Fi or LAN.
+Log in to the router (`ssh root@192.168.8.1`, password is your admin panel
+password), then paste:
 
-2. Download `remove-goodcloud.sh` to your computer and open a terminal in that folder.
+```
+wget -qO /tmp/rg.sh https://raw.githubusercontent.com/kinhsman/glinet-remove-goodcloud/main/remove-goodcloud.sh && sh /tmp/rg.sh install
+```
 
-3. Copy it to the router. Replace `192.168.8.1` if you changed the router's address.
-   The password is your admin panel password.
+Then reload the admin panel with `Ctrl+F5`. "Cloud Services" should be gone.
 
-   ```
-   scp -O remove-goodcloud.sh root@192.168.8.1:/root/
-   ```
+To only look, without changing anything, replace `install` with `check`.
 
-4. Log in to the router:
+## Firmware upgrades
 
-   ```
-   ssh root@192.168.8.1
-   ```
+A firmware upgrade brings the packages back. `install` handles that: it keeps a
+copy of the script through the upgrade and removes them again a few minutes
+after boot.
 
-5. See what is installed. This changes nothing:
+- **Keep settings must be on** when you upgrade.
+- After a factory reset, or an upgrade without keeping settings, run the one-line
+  install again.
+- To see what happened after an upgrade: `logread -e remove-goodcloud`
 
-   ```
-   sh /root/remove-goodcloud.sh check
-   ```
+To stop it:
 
-6. Remove it:
-
-   ```
-   sh /root/remove-goodcloud.sh remove
-   ```
-
-7. Reload the admin panel with `Ctrl+F5`. "Cloud Services" should be gone.
+```
+sh /etc/remove-goodcloud/remove-goodcloud.sh uninstall
+```
 
 ## What it does
 
@@ -67,10 +68,6 @@ The script automates those same steps. Package names may differ on other models.
 
 ## FAQ
 
-**Will a firmware update bring it back?**
-Yes, and so will a factory reset. The packages are part of the read-only firmware
-image; removing them only hides them. Run the script again after each update.
-
 **Does it free up space?**
 No, for the same reason.
 
@@ -78,9 +75,10 @@ No, for the same reason.
 Harmless. The service was not running when it was told to stop.
 
 **How do I undo it?**
-A factory reset or firmware upgrade restores the packages. The backup only contains
-configuration, not the packages. To bring back just the button, delete the
-`.cloud-entry` style from `/www/gl_home.html`.
+Run `uninstall` (see Firmware upgrades), then do a factory reset or firmware
+upgrade to restore the packages. The backup only contains configuration, not the
+packages. To bring back just the button, delete the `.cloud-entry` style from
+`/www/gl_home.html`.
 
 **Can I block the domains too?**
 Optional. These AdGuard Home rules were suggested on r/GlInet:

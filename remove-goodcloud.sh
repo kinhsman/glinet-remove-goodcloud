@@ -3,13 +3,24 @@
 #
 #   sh remove-goodcloud.sh check     report only, changes nothing (default)
 #   sh remove-goodcloud.sh remove    back up, remove, verify
+#   sh remove-goodcloud.sh install   remove, and redo it after firmware upgrades
+#   sh remove-goodcloud.sh uninstall stop redoing it
 #
 # Based on a manual removal on a GL-E5800 (Mudi 7), firmware 4.10.4.
-# Run it again after every firmware upgrade or factory reset.
+# Also checked against the GL-MT3000 4.11.4 firmware in an emulator.
+# "install" survives firmware upgrades that keep settings. After a factory reset,
+# or an upgrade that drops settings, install again.
 
 ROOT="${ROOT:-}"   # only used for testing
 HOME_HTML="$ROOT/www/gl_home.html"
-TESTED_MODEL="E5800"
+
+APP_DIR="/etc/remove-goodcloud"
+APP="$APP_DIR/remove-goodcloud.sh"
+INIT="/etc/init.d/remove-goodcloud"
+BOOT_LINK="/etc/rc.d/S99remove-goodcloud"
+# Files listed in keep.d survive upgrades. Both upgrade paths read it: sysupgrade
+# (MT3000) and abfota_update (E5800), which ignores /etc/sysupgrade.conf.
+KEEP_LIST="/lib/upgrade/keep.d/remove-goodcloud"
 
 # Order matters: packages that depend on others come first.
 PKGS="gl-sdk4-ui-cloud gl-sdk4-cloud gl-sdk4-rtty rtty-openssl lua-eco-mqtt
@@ -87,20 +98,58 @@ do_remove() {
     echo "Done. Reload the admin panel with Ctrl+F5."
 }
 
+do_install() {
+    [ -f "$0" ] || { echo "Save the script to a file first, then run install."; exit 1; }
+    mkdir -p "$ROOT$APP_DIR" "$ROOT/etc/init.d" "$ROOT/etc/rc.d" "$ROOT/lib/upgrade/keep.d" || exit 1
+    [ "$0" -ef "$ROOT$APP" ] || cp "$0" "$ROOT$APP" || exit 1
+
+    # Runs late in every boot. Waits for the firmware to settle, retries in case
+    # opkg is busy, repairs the keep list and logs to "logread -e remove-goodcloud".
+    cat >"$ROOT$INIT" <<EOF
+#!/bin/sh /etc/rc.common
+START=99
+
+boot() {
+    (
+        for try in 1 2 3; do
+            sleep 60
+            out="\$(/bin/sh $APP install 2>&1)"
+            rc=\$?
+            echo "\$out" | logger -t remove-goodcloud
+            [ \$rc = 0 ] && break
+        done
+    ) >/dev/null 2>&1 </dev/null &
+}
+EOF
+    chmod +x "$ROOT$INIT" && ln -sf ../init.d/remove-goodcloud "$ROOT$BOOT_LINK" || exit 1
+
+    # The leading blank line guards against a neighbour with no final newline.
+    printf '\n%s\n%s\n%s\n%s\n' "$APP" "$INIT" "$BOOT_LINK" "$KEEP_LIST" >"$ROOT$KEEP_LIST" || exit 1
+    echo "Installed: runs again after firmware upgrades that keep settings."
+}
+
+do_uninstall() {
+    rm -f "$ROOT$BOOT_LINK" "$ROOT$INIT" "$ROOT$APP" "$ROOT$KEEP_LIST"
+    rmdir "$ROOT$APP_DIR" 2>/dev/null
+    echo "Uninstalled. Removed packages return with a firmware upgrade or factory reset."
+}
+
+need_root() { [ "$(id -u)" = 0 ] || [ -n "$ROOT" ] || { echo "Run as root."; exit 1; }; }
+
 command -v opkg >/dev/null || { echo "opkg not found: run this on the router."; exit 1; }
 
 model="$(cat "$ROOT/tmp/sysinfo/model" 2>/dev/null)"
 echo "Model: ${model:-unknown}"
 case "$model" in
-    *"$TESTED_MODEL"*) ;;
-    *) echo "WARNING: written for the GL-E5800, not tested on this model. Read the README first." ;;
+    *E5800*|*MT3000*) ;;
+    *) echo "WARNING: only tried on GL-E5800 and GL-MT3000. Read the README first." ;;
 esac
 echo
 
 case "${1:-check}" in
     check)  show_status ;;
-    remove)
-        [ "$(id -u)" = 0 ] || [ -n "$ROOT" ] || { echo "Run as root."; exit 1; }
-        do_remove ;;
-    *) echo "Usage: sh $0 [check|remove]"; exit 2 ;;
+    remove) need_root; do_remove ;;
+    install) need_root; do_install; echo; do_remove ;;
+    uninstall) need_root; do_uninstall ;;
+    *) echo "Usage: sh $0 [check|remove|install|uninstall]"; exit 2 ;;
 esac
