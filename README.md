@@ -41,7 +41,7 @@ after boot.
   install again.
 - To see what happened after an upgrade: `logread -e remove-goodcloud`
 
-To stop it:
+To undo it all (then reboot):
 
 ```
 sh /etc/remove-goodcloud/remove-goodcloud.sh uninstall
@@ -75,10 +75,9 @@ No, for the same reason.
 Harmless. The service was not running when it was told to stop.
 
 **How do I undo it?**
-Run `uninstall` (see Firmware upgrades), then do a factory reset or firmware
-upgrade to restore the packages. The backup only contains configuration, not the
-packages. To bring back just the button, delete the `.cloud-entry` style from
-`/www/gl_home.html`.
+Run `uninstall` (see Firmware upgrades) and reboot. The removed packages are put
+back from the firmware's own read-only copy, so no download is needed. The cloud
+button and the remote access switches go back to how the firmware ships them.
 
 **Can I block the domains too?**
 Optional. These AdGuard Home rules were suggested on r/GlInet:
